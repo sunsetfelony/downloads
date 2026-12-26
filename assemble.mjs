@@ -32,14 +32,17 @@ try {
   const got = h.digest('hex');
   if (statSync(file).size != +size || got != sha256) throw new Error(`Checksum differs: ${got}`);
 
-  // The public release is made here, by the workflow itself, and the draft with the parts goes away
-  for (const r of await call('GET', '/releases?per_page=100')) if (r.id != id && r.tag_name == release.tag_name) await call('DELETE', '/releases/' + r.id);
-  const fresh = await call('POST', '/releases', { tag_name: release.tag_name, target_commitish: release.target_commitish, name: release.name.replace(/^FAILED: /, ''), body: release.body, draft: true });
+  // The public release is made here, by the workflow itself, and the draft with the parts goes away.
+  // GitHub allows a tag on one release only, drafts included, so the new one gets the real tag once the file is on it.
+  const joining = 'joining-' + id;
+  for (const r of await call('GET', '/releases?per_page=100')) if (r.id != id && [release.tag_name, joining].includes(r.tag_name)) await call('DELETE', '/releases/' + r.id);
+  const fresh = await call('POST', '/releases', { tag_name: joining, target_commitish: release.target_commitish, name: release.name.replace(/^FAILED: /, ''), body: release.body, draft: true });
   curl('-X', 'POST', '-H', 'content-type: application/octet-stream', '-T', file, `${fresh.upload_url.replace(/\{.*$/, '')}?name=${filename}`);
-  await call('PATCH', '/releases/' + fresh.id, { draft: false });
+  await call('PATCH', '/releases/' + id, { tag_name: 'parts-' + id });
+  await call('PATCH', '/releases/' + fresh.id, { tag_name: release.tag_name, draft: false });
   await call('DELETE', '/releases/' + id);
   console.log(`Published ${filename}, ${size} bytes, ${sha256}`);
 } catch (e) {
-  await call('PATCH', '/releases/' + id, { name: 'FAILED: ' + release.name.replace(/^FAILED: /, '') });
+  await call('PATCH', '/releases/' + id, { name: 'FAILED: ' + release.name.replace(/^FAILED: /, ''), tag_name: release.tag_name });
   throw e;
 } finally { rmSync(dir, { recursive: true, force: true }); }
