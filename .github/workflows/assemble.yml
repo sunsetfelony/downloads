@@ -1,0 +1,32 @@
+name: Publish game file
+run-name: Publish ${{ inputs.filename }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id: { required: true, type: string }
+      filename: { required: true, type: string }
+      sha256: { required: true, type: string }
+      size: { required: true, type: string }
+      parts: { required: true, type: string }
+
+permissions:
+  contents: write
+
+concurrency: publish-${{ inputs.release_id }}
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: node assemble.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          FILENAME: ${{ inputs.filename }}
+          SHA256: ${{ inputs.sha256 }}
+          SIZE: ${{ inputs.size }}
+          PARTS: ${{ inputs.parts }}
